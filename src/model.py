@@ -62,3 +62,56 @@ def save_model(model, path: str = "models/xgb_churn.joblib"):
 def load_model(path: str = "models/xgb_churn.joblib"):
     """Load persisted model."""
     return joblib.load(path)
+
+
+def train_with_mlflow(
+    X_train,
+    y_train,
+    X_val,
+    y_val,
+    X_test,
+    y_test,
+    scale_pos_weight: float = 1.0,
+    experiment_name: str = "churn-prediction",
+    model_path: str = "models/xgb_churn.joblib",
+) -> dict:
+    """Train XGBoost and log params, metrics, and model artifact to MLflow."""
+    import mlflow
+    import mlflow.xgboost
+
+    mlflow.set_experiment(experiment_name)
+
+    with mlflow.start_run():
+        model = get_xgb_model(scale_pos_weight=scale_pos_weight)
+        params = model.get_params()
+
+        mlflow.log_params({
+            "n_estimators": params["n_estimators"],
+            "max_depth": params["max_depth"],
+            "learning_rate": params["learning_rate"],
+            "subsample": params["subsample"],
+            "colsample_bytree": params["colsample_bytree"],
+            "scale_pos_weight": scale_pos_weight,
+        })
+
+        model.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+
+        val_auc = roc_auc_score(y_val, model.predict_proba(X_val)[:, 1])
+        results = evaluate(model, X_test, y_test)
+        report = results["report"]
+
+        mlflow.log_metrics({
+            "val_auc": val_auc,
+            "test_auc": results["auc"],
+            "precision": report["1"]["precision"],
+            "recall": report["1"]["recall"],
+            "f1": report["1"]["f1-score"],
+        })
+
+        mlflow.xgboost.log_model(model, artifact_path="model")
+        save_model(model, model_path)
+
+        run_id = mlflow.active_run().info.run_id
+        print(f"MLflow run_id: {run_id}  |  val_auc={val_auc:.4f}  |  test_auc={results['auc']:.4f}")
+
+    return {"model": model, "val_auc": val_auc, **results}

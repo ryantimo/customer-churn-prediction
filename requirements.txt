@@ -8,3 +8,14 @@ seaborn==0.12.2
 jupyter==1.0.0
 plotly==5.16.1
 imbalanced-learn==0.11.0
+
+# API
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.4.0
+
+# Experiment tracking
+mlflow>=2.8.0
+
+# Orchestration
+apache-airflow>=2.7.0
